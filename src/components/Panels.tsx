@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from 'framer-motion'
-import { CheckCircle2, Circle, Settings as SettingsIcon, Package, Zap, Users, Trophy, BookOpen, BarChart3, Map } from 'lucide-react'
+import { CheckCircle2, Circle, Settings as SettingsIcon, Package, Zap, Users, Trophy, BookOpen, Map } from 'lucide-react'
 import { endings } from '../data/endings'
 import { getWorldRoutes } from '../data/routes'
 import { getWorld } from '../data/worlds'

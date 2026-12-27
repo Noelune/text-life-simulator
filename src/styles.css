@@ -57,6 +57,13 @@ button:disabled {
   opacity: 0.45;
 }
 
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid rgba(255, 211, 111, 0.9);
+  outline-offset: 2px;
+}
+
 input,
 select {
   width: 100%;
@@ -327,6 +334,15 @@ body:has(.home) {
   background: rgba(255, 255, 255, 0.05);
   padding: 7px 10px;
   overflow: hidden;
+}
+
+.mini-list .more-hint {
+  width: 100%;
+  border-color: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  color: #ffd36f;
+  background: rgba(255, 255, 255, 0.05);
+  text-align: left;
 }
 
 .mini-list .unlocked {

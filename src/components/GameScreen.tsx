@@ -9,12 +9,13 @@ import {
   Heart, 
   Coins, 
   Users, 
-  Award,
   BookOpen,
   Calendar,
   History,
   TrendingUp,
-  LayoutGrid
+  LayoutGrid,
+  Sparkles,
+  type LucideIcon,
 } from 'lucide-react'
 import { endings } from '../data/endings'
 import { actions } from '../data/actions'
@@ -41,34 +42,12 @@ type GameScreenProps = {
 
 const panels: PanelId[] = ['属性', '路线', '背包', '技能', '关系', '成就', '图鉴', '设置']
 
-const iconMap: Record<string, any> = {
+const iconMap: Partial<Record<keyof GameState['stats'], LucideIcon>> = {
   money: Coins,
   health: Heart,
   reputation: Users,
   age: Calendar,
-  strength: Zap,
-  intelligence: BookOpen,
   charm: Sparkles,
-}
-
-// Fallback for missing icons
-function Sparkles(props: any) {
-  return (
-    <svg 
-      xmlns="http://www.w3.org/2000/svg" 
-      width="24" height="24" 
-      viewBox="0 0 24 24" 
-      fill="none" 
-      stroke="currentColor" 
-      strokeWidth="2" 
-      strokeLinecap="round" 
-      strokeLinejoin="round" 
-      {...props}
-    >
-      <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-      <path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/>
-    </svg>
-  )
 }
 
 export function GameScreen({
@@ -190,7 +169,7 @@ export function GameScreen({
                 <div className="choice-list">
                   {game.pendingEvent.options.map((option, index) => (
                     <motion.button 
-                      key={option.text} 
+                      key={`${game.pendingEvent?.id}-${index}`}
                       onClick={() => onChoose(index)}
                       whileHover={{ x: 5, backgroundColor: 'rgba(255, 255, 255, 0.12)' }}
                       whileTap={{ scale: 0.98 }}
@@ -230,6 +209,7 @@ export function GameScreen({
                 className={panel === activePanel ? 'active' : ''} 
                 key={panel} 
                 onClick={() => onPanel(panel)}
+                aria-pressed={panel === activePanel}
               >
                 {panel}
               </button>

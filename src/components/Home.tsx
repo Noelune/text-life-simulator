@@ -1,5 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion'
 import { Sparkles, Trophy, Settings, RotateCcw, BookOpen, ChevronRight, Play } from 'lucide-react'
+import type { MouseEvent } from 'react'
 import { endings } from '../data/endings'
 import { worlds } from '../data/worlds'
 import { statLabels } from '../game/engine'
@@ -139,7 +140,7 @@ export function Home({
                 </p>
               )
             })}
-            {endings.length > 10 && <p className="more-hint" onClick={onOpenLibrary}>查看全部 {endings.length} 个结局...</p>}
+            {endings.length > 10 && <button type="button" className="more-hint" onClick={onOpenLibrary}>查看全部 {endings.length} 个结局...</button>}
           </div>
         </article>
         <article>
@@ -173,14 +174,14 @@ export function Home({
               role="dialog" 
               aria-modal="true" 
               aria-label={dialog === '图鉴' ? '结局图鉴' : dialog} 
-              onClick={(event) => event.stopPropagation()}
+              onClick={(event: MouseEvent<HTMLElement>) => event.stopPropagation()}
               initial={{ scale: 0.9, opacity: 0, y: 20 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.9, opacity: 0, y: 20 }}
             >
               <header>
                 <h2>{dialog === '图鉴' ? <BookOpen size={24} /> : dialog === '成就' ? <Trophy size={24} /> : <Settings size={24} />} {dialog}</h2>
-                <button onClick={onCloseDialog}>关闭</button>
+                <button autoFocus onClick={onCloseDialog}>关闭</button>
               </header>
               {dialog === '图鉴' && (
                 <div className="modal-list">

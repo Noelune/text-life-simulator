@@ -1,5 +1,10 @@
-import type { GameState, MetaState } from './types'
-import { hydrateGameState } from './engine'
+import { endings } from '../data/endings'
+import { events } from '../data/events'
+import { getWorldRoutes } from '../data/routes'
+import { getWorld, worlds } from '../data/worlds'
+import { talents } from '../data/talents'
+import { baseStats, hydrateGameState } from './engine'
+import type { CharacterDraft, GameEvent, GameState, Gender, MetaState, Stats, WorldId } from './types'
 
 const SAVE_KEY = 'text-life-simulator-save'
 const META_KEY = 'text-life-simulator-meta'
@@ -7,13 +12,20 @@ const META_KEY = 'text-life-simulator-meta'
 export const CURRENT_SAVE_VERSION = 1
 export const CURRENT_META_VERSION = 1
 
-export const defaultMeta: MetaState = {
+const genders: Gender[] = ['男', '女', '无定']
+const difficulties = ['轻松', '普通', '残酷'] as const
+const worldIds = new Set<WorldId>(worlds.map((world) => world.id))
+const statKeys = Object.keys(baseStats('modern')) as (keyof Stats)[]
+
+const makeDefaultMeta = (): MetaState => ({
   version: CURRENT_META_VERSION,
   endings: [],
   achievements: [],
   settings: { autoSave: true, compactText: false },
   cheatNext: false,
-}
+})
+
+export const defaultMeta: MetaState = makeDefaultMeta()
 
 const getStorage = () => {
   try {
@@ -36,7 +48,7 @@ const writeJson = (key: string, value: unknown) => {
   try {
     getStorage()?.setItem(key, JSON.stringify(value))
   } catch {
-    // 存储不可用时跳过，读取侧会回退默认值。
+    return
   }
 }
 
@@ -44,83 +56,126 @@ const removeJson = (key: string) => {
   try {
     getStorage()?.removeItem(key)
   } catch {
-    // localStorage 不可用时无需额外处理。
+    return
   }
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const getVersion = (value: Record<string, unknown>) => (typeof value.version === 'number' ? value.version : 0)
+const isWorldId = (value: unknown): value is WorldId => typeof value === 'string' && worldIds.has(value as WorldId)
 
-const stringList = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [])
+const getVersion = (value: Record<string, unknown>) =>
+  typeof value.version === 'number' && Number.isFinite(value.version) ? Math.floor(value.version) : 0
 
-const uniqueStrings = (value: unknown) => Array.from(new Set(stringList(value)))
+const uniqueStrings = (value: unknown) => {
+  if (!Array.isArray(value)) return []
+  return Array.from(new Set(value.filter((item): item is string => typeof item === 'string' && item.length > 0)))
+}
 
-const numberRecord = (value: unknown) =>
-  isRecord(value)
-    ? Object.fromEntries(Object.entries(value).filter(([, item]) => typeof item === 'number'))
-    : {}
+const numberRecord = (value: unknown) => {
+  if (!isRecord(value)) return {}
+  const entries: Array<[string, number]> = []
+  Object.entries(value).forEach(([key, item]) => {
+    if (typeof item === 'number' && Number.isFinite(item)) entries.push([key, Math.max(0, Math.floor(item))])
+  })
+  return Object.fromEntries(entries)
+}
+
+const clampStat = (value: unknown, fallback: number) => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  return Math.max(0, Math.min(999, Math.round(value)))
+}
+
+const normalizeStats = (value: Record<string, unknown>, worldId: WorldId): Stats => {
+  const defaults = baseStats(worldId)
+  return Object.fromEntries(statKeys.map((key) => [key, clampStat(value[key], defaults[key])])) as Stats
+}
+
+const normalizeRoutes = (value: unknown, worldId: WorldId) => {
+  const raw = isRecord(value) ? value : {}
+  return Object.fromEntries(
+    getWorldRoutes(worldId).map((route) => [route.id, clampStat(raw[route.id], 0)]),
+  )
+}
+
+const normalizeLogs = (value: unknown, fallbackYear: number) => {
+  if (!Array.isArray(value)) return []
+  return value
+    .flatMap((item) => {
+      if (!isRecord(item) || typeof item.text !== 'string' || !item.text.trim()) return []
+      return [{ year: clampStat(item.year, fallbackYear), text: item.text.slice(0, 500) }]
+    })
+    .slice(0, 100)
+}
+
+const normalizeCharacter = (value: Record<string, unknown>, worldId: WorldId): CharacterDraft => {
+  const world = getWorld(worldId)
+  const firstTalent = talents[0]?.name ?? '无名天赋'
+  const origin = typeof value.origin === 'string' && world.origins.includes(value.origin) ? value.origin : world.origins[0]
+  const talent = typeof value.talent === 'string' && talents.some((item) => item.name === value.talent) ? value.talent : firstTalent
+  const gender = genders.includes(value.gender as Gender) ? (value.gender as Gender) : '无定'
+  const difficulty = difficulties.includes(value.difficulty as (typeof difficulties)[number])
+    ? (value.difficulty as (typeof difficulties)[number])
+    : '普通'
+  const name = typeof value.name === 'string' && value.name.trim() ? value.name.trim().slice(0, 40) : '无名者'
+  return { name, gender, origin, talent, difficulty }
+}
+
+const normalizePendingEvent = (value: unknown, worldId: WorldId): GameEvent | undefined => {
+  if (!isRecord(value) || typeof value.id !== 'string') return undefined
+  return events.find((event) => event.id === value.id && event.world === worldId)
+}
 
 export const migrateGameState = (raw: unknown): GameState | null => {
-  if (!isRecord(raw)) return null
+  if (!isRecord(raw) || getVersion(raw) > CURRENT_SAVE_VERSION || !isWorldId(raw.worldId)) return null
+  const rawCharacter = raw.character
+  const rawStats = raw.stats
+  if (!isRecord(rawCharacter) || !isRecord(rawStats)) return null
 
-  const version = getVersion(raw)
-  const migrated = { ...raw }
+  const hasNumericStat = statKeys.some((key) => typeof rawStats[key] === 'number' && Number.isFinite(rawStats[key]))
+  if (!hasNumericStat) return null
 
-  if (version < 1) {
-    migrated.actionCooldowns = numberRecord(migrated.actionCooldowns)
-    migrated.flags = uniqueStrings(migrated.flags)
-    migrated.achievements = uniqueStrings(migrated.achievements)
-    migrated.inventory = uniqueStrings(migrated.inventory)
-    migrated.skills = uniqueStrings(migrated.skills)
-    migrated.relations = uniqueStrings(migrated.relations)
-    migrated.cheatApplied = typeof migrated.cheatApplied === 'boolean' ? migrated.cheatApplied : false
-  }
+  const worldId = raw.worldId
+  const stats = normalizeStats(rawStats, worldId)
+  const endingId = typeof raw.endingId === 'string' && endings.some((ending) => ending.id === raw.endingId) ? raw.endingId : undefined
+  const pendingEvent = endingId ? undefined : normalizePendingEvent(raw.pendingEvent, worldId)
 
   return {
-    ...migrated,
-    actionCooldowns: numberRecord(migrated.actionCooldowns),
-    flags: uniqueStrings(migrated.flags),
-    achievements: uniqueStrings(migrated.achievements),
-    inventory: uniqueStrings(migrated.inventory),
-    skills: uniqueStrings(migrated.skills),
-    relations: uniqueStrings(migrated.relations),
-    cheatApplied: typeof migrated.cheatApplied === 'boolean' ? migrated.cheatApplied : false,
     version: CURRENT_SAVE_VERSION,
-  } as GameState
+    ...(typeof raw.seed === 'string' ? { seed: raw.seed } : {}),
+    worldId,
+    character: normalizeCharacter(rawCharacter, worldId),
+    stats,
+    routes: normalizeRoutes(raw.routes, worldId),
+    stage: Math.max(1, clampStat(raw.stage, 1)),
+    logs: normalizeLogs(raw.logs, stats.age),
+    inventory: uniqueStrings(raw.inventory),
+    skills: uniqueStrings(raw.skills),
+    relations: uniqueStrings(raw.relations),
+    achievements: uniqueStrings(raw.achievements),
+    flags: uniqueStrings(raw.flags),
+    actionCooldowns: numberRecord(raw.actionCooldowns),
+    ...(pendingEvent ? { pendingEvent } : {}),
+    ...(endingId ? { endingId } : {}),
+    cheatApplied: typeof raw.cheatApplied === 'boolean' ? raw.cheatApplied : false,
+  }
 }
 
 export const migrateMetaState = (raw: unknown): MetaState => {
-  if (!isRecord(raw)) return defaultMeta
+  if (!isRecord(raw) || getVersion(raw) > CURRENT_META_VERSION) return makeDefaultMeta()
 
-  const version = getVersion(raw)
   const rawSettings = isRecord(raw.settings) ? raw.settings : {}
-  const migrated = { ...raw }
-
-  if (version < 1) {
-    migrated.settings = {
-      autoSave: typeof rawSettings.autoSave === 'boolean' ? rawSettings.autoSave : defaultMeta.settings.autoSave,
-      compactText: typeof rawSettings.compactText === 'boolean' ? rawSettings.compactText : defaultMeta.settings.compactText,
-    }
-    migrated.cheatNext = typeof migrated.cheatNext === 'boolean' ? migrated.cheatNext : defaultMeta.cheatNext
-    migrated.endings = uniqueStrings(migrated.endings)
-    migrated.achievements = uniqueStrings(migrated.achievements)
-  }
-
-  const settings = isRecord(migrated.settings) ? migrated.settings : {}
-
   return {
-    ...defaultMeta,
-    ...migrated,
+    ...makeDefaultMeta(),
     version: CURRENT_META_VERSION,
     settings: {
-      autoSave: typeof settings.autoSave === 'boolean' ? settings.autoSave : defaultMeta.settings.autoSave,
-      compactText: typeof settings.compactText === 'boolean' ? settings.compactText : defaultMeta.settings.compactText,
+      autoSave: typeof rawSettings.autoSave === 'boolean' ? rawSettings.autoSave : true,
+      compactText: typeof rawSettings.compactText === 'boolean' ? rawSettings.compactText : false,
     },
-    cheatNext: typeof migrated.cheatNext === 'boolean' ? migrated.cheatNext : defaultMeta.cheatNext,
-    endings: uniqueStrings(migrated.endings),
-    achievements: uniqueStrings(migrated.achievements),
+    cheatNext: typeof raw.cheatNext === 'boolean' ? raw.cheatNext : false,
+    endings: uniqueStrings(raw.endings),
+    achievements: uniqueStrings(raw.achievements),
   }
 }
 
