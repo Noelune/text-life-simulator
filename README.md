@@ -7,7 +7,7 @@
 
 一个沉浸式的、多世界观的文字人生模拟器。在现代都市、修仙世界与高武世界中，通过每一次抉择书写独一无二的命运篇章。
 
-[查看在线演示 (如果有的话)] | [提交 Bug](https://github.com/Noelune/text-life-simulator/issues)
+[提交 Bug](https://github.com/Noelune/text-life-simulator/issues)
 
 ---
 
@@ -25,7 +25,7 @@
 - **📊 深度养成系统**：
   - **多维属性**：不仅是数值，更是你人生轨迹的证明。
   - **路线分支**：根据选择解锁不同的职业、宗门或武道路径。
-  - **结局图鉴**：收集上百种不同稀有度的结局，解锁终极成就。
+  - **结局图鉴**：收集 69 种不同稀有度的结局，解锁终极成就。
 - **💾 自动存档**：基于浏览器 `localStorage`，随时随地继续你的精彩人生。
 
 ---
@@ -62,7 +62,7 @@
 
 2. **安装依赖**
    ```bash
-   npm install
+   npm ci
    ```
 
 3. **启动项目**
@@ -74,6 +74,14 @@
 
 ```bash
 npm run build
+```
+
+### 质量检查
+
+```bash
+npm run check
+npm run lint
+npm test
 ```
 
 ---

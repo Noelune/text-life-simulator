@@ -26,7 +26,9 @@ export const randomFloat = (source: RandomFloat = Math.random) => source()
 export const randomInt = (max: number, source: RandomFloat = Math.random) => {
   const limit = Math.floor(max)
   if (!Number.isFinite(limit) || limit <= 0) return 0
-  return Math.floor(randomFloat(source) * limit)
+  const value = randomFloat(source)
+  if (!Number.isFinite(value) || value <= 0) return 0
+  return Math.min(limit - 1, Math.floor(value * limit))
 }
 
 export const pickOne = <T>(items: readonly T[], source: RandomFloat = Math.random): T | undefined => {

@@ -252,7 +252,7 @@ const randomEvent = (state: GameState): GameEvent => {
 }
 
 export const nextStage = (state: GameState): GameState => {
-  if (state.endingId) return state
+  if (state.endingId || state.pendingEvent) return state
   const world = getWorld(state.worldId)
   const passive: Partial<Stats> = {
     age: ageStep(state.worldId),

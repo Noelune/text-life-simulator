@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CharacterCreator } from './components/CharacterCreator'
 import { GameScreen } from './components/GameScreen'
 import { Home } from './components/Home'
 import { endings } from './data/endings'
 import { createGame, applyAction, applyOption, nextStage } from './game/engine'
+import { registerCheatClick, type CheatClickState } from './game/cheat'
 import { clearGame, defaultMeta, loadGame, loadMeta, resetAllData, saveGame, saveMeta } from './game/storage'
 import type { CharacterDraft, GameState, MetaState, PanelId, WorldId } from './game/types'
 
@@ -17,7 +18,7 @@ function App() {
   const [meta, setMeta] = useState<MetaState>(() => loadMeta())
   const [activePanel, setActivePanel] = useState<PanelId>('属性')
   const [logoClicks, setLogoClicks] = useState(0)
-  const [lastLogoClick, setLastLogoClick] = useState(0)
+  const cheatClickRef = useRef<CheatClickState>({ count: 0, lastClickAt: 0 })
   const [homeDialog, setHomeDialog] = useState<HomeDialog>(null)
 
   const hasSave = Boolean(game ?? loadGame())
@@ -93,20 +94,18 @@ function App() {
   }
 
   const handleLogoClick = () => {
-    const now = Date.now()
-    const next = now - lastLogoClick <= 3000 ? logoClicks + 1 : 1
-    setLastLogoClick(now)
-    if (next >= 3) {
-      setLogoClicks(0)
+    const result = registerCheatClick(cheatClickRef.current, Date.now())
+    cheatClickRef.current = { count: result.count, lastClickAt: result.lastClickAt }
+    setLogoClicks(result.count)
+    if (result.activated) {
       setMeta((prev) => ({ ...prev, cheatNext: true }))
-    } else {
-      setLogoClicks(next)
     }
   }
 
   const openSavedGame = () => {
     const saved = loadGame()
     if (saved) {
+      setSelectedWorld(saved.worldId)
       setGame(saved)
       setView('game')
     }
